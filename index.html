@@ -115,7 +115,7 @@ footer{text-align:center;color:#91a397;font-size:11px;padding:25px 10px}
  </section>
 
  <section id="hafez" class="page hidden">
-  <div class="card wide"><h2>📜 فال حافظ</h2><p>در دل نیت کن و دکمه زیر را بزن.</p><button class="action" onclick="getFortune()">گرفتن فال</button><div id="fortuneResult" class="hidden"><div class="poem" id="poem"></div><div class="message" id="interpretation"></div><p style="font-size:11px">این بخش در نسخه آغازین نمونه‌ای ساده است؛ در نسخه بعد می‌توانیم دیوان کامل و تعبیرهای دقیق‌تر اضافه کنیم.</p></div></div>
+  <div class="card wide"><h2>📜 فال حافظ</h2><p>در دل نیت کن و دکمه زیر را بزن.</p><button class="action" onclick="getFortune()">گرفتن فال</button><p id="fortuneError" class="hidden" role="alert">بارگذاری مجموعهٔ فال حافظ ممکن نشد. لطفاً دوباره تلاش کنید.</p><div id="fortuneResult" class="hidden"><h3>غزل حافظ <span id="ghazalTitle"></span></h3><div class="poem" id="poem"></div><h3>تعبیر فال شما</h3><div class="message" id="interpretation"></div><p style="font-size:11px">منبع غزل‌ها و تعبیرها: <a href="https://github.com/mahmoud-eskandari/HafezFaalDatabase/tree/1baf17b46773e9471955e31131a0956e5eeedba2" target="_blank" rel="noopener" style="color:var(--gold)">Hafez Faal Database</a> · مجوز <a href="assets/hafez/LICENSE" target="_blank" rel="noopener" style="color:var(--gold)">GPL-3.0</a></p></div></div>
  </section>
 
  <section id="music" class="page hidden">
@@ -242,12 +242,38 @@ function updateCountdown(){
  if(diff===0){document.getElementById('countNote').textContent='شب یلدا رسیده است؛ یلدایت مبارک!';showCelebration(target.getFullYear());}
 }
 updateCountdown();setInterval(updateCountdown,1000);
-const fortunes=[
- {poem:'یوسف گمگشته بازآید به کنعان غم مخور\nکلبه احزان شود روزی گلستان غم مخور',meaning:'این فال یادآور امید و شکیبایی است. برای رسیدن به نتیجه خوب عجله نکن و با تلاش و آرامش ادامه بده.'},
- {poem:'دوش وقت سحر از غصه نجاتم دادند\nو اندر آن ظلمت شب آب حیاتم دادند',meaning:'پس از روزهای دشوار، فرصت تازه‌ای برای آرامش و شروع دوباره پیدا می‌شود. قدر فرصت‌ها را بدان.'},
- {poem:'الا ای طوطی گویای اسرار\nمبادا خالی‌ات شکر ز منقار',meaning:'با مهربانی و گفت‌وگو می‌توانی دل‌ها را به هم نزدیک‌تر کنی. مراقب حرف‌ها و قول‌هایت باش.'}
-];
-function getFortune(){const f=fortunes[Math.floor(Math.random()*fortunes.length)];document.getElementById('poem').textContent=f.poem;document.getElementById('interpretation').textContent='تعبیر: '+f.meaning;document.getElementById('fortuneResult').classList.remove('hidden');}
+let hafezGhazalCollection=null;
+let lastHafezGhazalNumber=null;
+try{lastHafezGhazalNumber=Number(sessionStorage.getItem('last-hafez-ghazal'))||null}catch(error){console.error('Could not read the previous Hafez Ghazal selection.',error)}
+async function getFortune(){
+ const button=document.querySelector('#hafez .action');
+ const errorMessage=document.getElementById('fortuneError');
+ button.disabled=true;errorMessage.classList.add('hidden');
+ try{
+  if(!hafezGhazalCollection){
+   const response=await fetch('assets/hafez/ghazals.json');
+   if(!response.ok)throw new Error(`Hafez corpus request failed: ${response.status}`);
+   const data=await response.json();
+   if(!Array.isArray(data.ghazals)||data.ghazals.length!==495)throw new Error('The Hafez corpus must contain all 495 Ghazals.');
+   const numbers=new Set();
+   for(const ghazal of data.ghazals){
+    if(!Number.isInteger(ghazal.number)||typeof ghazal.poem!=='string'||!ghazal.poem.trim()||typeof ghazal.interpretation!=='string'||ghazal.interpretation.trim().length<40)throw new Error('The Hafez corpus contains an incomplete Ghazal record.');
+    if(numbers.has(ghazal.number))throw new Error(`Duplicate Hafez Ghazal number: ${ghazal.number}`);
+    numbers.add(ghazal.number);
+   }
+   hafezGhazalCollection=data.ghazals;
+  }
+  const choices=hafezGhazalCollection.filter(ghazal=>ghazal.number!==lastHafezGhazalNumber);
+  if(!choices.length)throw new Error('No new Hafez Ghazal is available.');
+  const ghazal=choices[Math.floor(Math.random()*choices.length)];
+  document.getElementById('ghazalTitle').textContent='— غزل شمارهٔ '+toPersianDigits(ghazal.number);
+  document.getElementById('poem').textContent=ghazal.poem;
+  document.getElementById('interpretation').textContent=ghazal.interpretation;
+  document.getElementById('fortuneResult').classList.remove('hidden');
+  lastHafezGhazalNumber=ghazal.number;
+  try{sessionStorage.setItem('last-hafez-ghazal',String(ghazal.number))}catch(storageError){console.error('Could not persist the previous Hafez Ghazal selection.',storageError)}
+ }catch(error){console.error('Could not load a Hafez Ghazal.',error);errorMessage.classList.remove('hidden')}finally{button.disabled=false}
+}
 const greetings=['یلدات پر از آرامش، لبخند و لحظه‌های شیرین؛ دلت مثل انار سرخ و روزگارت مثل صبح روشن باد. 🍉❤️','در بلندترین شب سال، آرزو می‌کنم چراغ دلت همیشه روشن و خانه‌ات گرمِ مهر عزیزانت باشد. شب یلدا مبارک! 🌹','یلدا بهانه‌ای است برای با هم بودن؛ امیدوارم لحظه‌هایتان پر از شادی، سلامتی و خاطره‌های قشنگ باشد. 🍎'];
 let gi=0;function newGreeting(){gi=(gi+1)%greetings.length;document.getElementById('greetingText').textContent=greetings[gi];}
 async function copyGreeting(){const t=document.getElementById('greetingText').textContent;try{await navigator.clipboard.writeText(t);alert('پیام کپی شد.')}catch(e){alert('امکان کپی خودکار نیست؛ متن را انتخاب و کپی کن.');}}
